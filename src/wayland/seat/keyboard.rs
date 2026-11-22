@@ -214,10 +214,15 @@ pub(crate) fn enter_internal<D: SeatHandler + 'static>(
         kbd.enter(serial.into(), surface, serialized_keys.clone())
     });
 
-    let seat_clone = seat.clone();
+    // The hook lives in the surface's data: a strong handle would keep the seat, and everything it
+    // refers to, alive for as long as that data is.
+    let seat_weak = seat.downgrade();
     let hook_id = add_destruction_hook::<D, _>(surface, move |_, surface| {
+        let Some(seat) = seat_weak.upgrade() else {
+            return;
+        };
         if let Some(client) = surface.client() {
-            let keyboard = seat_clone.get_keyboard().unwrap();
+            let keyboard = seat.get_keyboard().unwrap();
             let inner = keyboard.arc.known_kbds.lock().unwrap();
             for kbd in &*inner {
                 let Ok(kbd) = kbd.upgrade() else {
